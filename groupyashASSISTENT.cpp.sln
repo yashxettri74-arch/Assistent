@@ -1,37 +1,689 @@
-﻿
-Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 17
-VisualStudioVersion = 17.14.37710.0
-MinimumVisualStudioVersion = 10.0.40219.1
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ConsoleApplication1", "..\..\..\..\..\projectONcpp\ConsoleApplication1\ConsoleApplication1.vcxproj", "{EA5D5E20-5818-4772-9FEA-D6B095EABD60}"
-EndProject
-Global
-	GlobalSection(SolutionConfigurationPlatforms) = preSolution
-		Debug|ARM64 = Debug|ARM64
-		Debug|x64 = Debug|x64
-		Debug|x86 = Debug|x86
-		Release|ARM64 = Release|ARM64
-		Release|x64 = Release|x64
-		Release|x86 = Release|x86
-	EndGlobalSection
-	GlobalSection(ProjectConfigurationPlatforms) = postSolution
-		{EA5D5E20-5818-4772-9FEA-D6B095EABD60}.Debug|ARM64.ActiveCfg = Debug|x64
-		{EA5D5E20-5818-4772-9FEA-D6B095EABD60}.Debug|ARM64.Build.0 = Debug|x64
-		{EA5D5E20-5818-4772-9FEA-D6B095EABD60}.Debug|x64.ActiveCfg = Debug|x64
-		{EA5D5E20-5818-4772-9FEA-D6B095EABD60}.Debug|x64.Build.0 = Debug|x64
-		{EA5D5E20-5818-4772-9FEA-D6B095EABD60}.Debug|x86.ActiveCfg = Debug|Win32
-		{EA5D5E20-5818-4772-9FEA-D6B095EABD60}.Debug|x86.Build.0 = Debug|Win32
-		{EA5D5E20-5818-4772-9FEA-D6B095EABD60}.Release|ARM64.ActiveCfg = Release|x64
-		{EA5D5E20-5818-4772-9FEA-D6B095EABD60}.Release|ARM64.Build.0 = Release|x64
-		{EA5D5E20-5818-4772-9FEA-D6B095EABD60}.Release|x64.ActiveCfg = Release|x64
-		{EA5D5E20-5818-4772-9FEA-D6B095EABD60}.Release|x64.Build.0 = Release|x64
-		{EA5D5E20-5818-4772-9FEA-D6B095EABD60}.Release|x86.ActiveCfg = Release|Win32
-		{EA5D5E20-5818-4772-9FEA-D6B095EABD60}.Release|x86.Build.0 = Release|Win32
-	EndGlobalSection
-	GlobalSection(SolutionProperties) = preSolution
-		HideSolutionNode = FALSE
-	EndGlobalSection
-	GlobalSection(ExtensibilityGlobals) = postSolution
-		SolutionGuid = {A4124D92-AB48-4F0C-8DB3-97CD845553C0}
-	EndGlobalSection
-EndGlobal
+// Chatbot_Assistant.cpp.cpp : This file contains the 'main' function. Program execution begins and ends there.
+
+# include<iostream>
+#include <iomanip>
+#include <sstream>
+#include <fstream>
+# include<string>
+# include<algorithm>
+#include <cctype>
+#include<unordered_map>
+#include <limits>
+#include <windows.h>
+#include <SAPI.h>
+#pragma warning(disable:4996)
+#include <sphelper.h>
+#pragma warning(default:4996)
+#pragma comment(lib, "sapi.lib")
+
+#include <curl/curl.h>
+#include <nlohmann/json.hpp>
+
+using json = nlohmann::json;
+
+using namespace std;
+// Write Callback starts here
+size_t WriteCallback(void* contents, size_t size, size_t nmemb, string* output)
+{
+    output->append((char*)contents, size * nmemb);
+    return size * nmemb;
+}
+
+// Voice variables
+ISpVoice* pVoice = NULL;
+
+bool InitializeVoice()
+{
+    HRESULT hr = CoCreateInstance(
+        CLSID_SpVoice,
+        NULL,
+        CLSCTX_ALL,
+        IID_ISpVoice,
+        (void**)&pVoice);
+
+   // cout << "HRESULT = " << hex << hr << endl;
+
+    return SUCCEEDED(hr);
+}
+//Female voice initialization
+bool SetFemaleVoice()
+{
+    IEnumSpObjectTokens* pEnum = NULL;
+    ISpObjectToken* pToken = NULL;
+
+    HRESULT hr = SpEnumTokens(
+        SPCAT_VOICES,
+        L"Gender=Female",
+        NULL,
+        &pEnum);
+
+    if (FAILED(hr))
+        return false;
+
+    ULONG count = 0;
+    pEnum->GetCount(&count);
+
+    if (count == 0)
+    {
+        pEnum->Release();
+        return false;
+    }
+
+    pEnum->Next(1, &pToken, NULL);
+
+    hr = pVoice->SetVoice(pToken);
+
+    pToken->Release();
+    pEnum->Release();
+
+    return SUCCEEDED(hr);
+}
+
+
+//=========================
+// Speak Function
+//=========================
+
+void Speak(string text)
+{
+    if (pVoice == NULL)
+        return;
+    // Set normal speaking speed
+    pVoice->SetRate(1.5);
+
+    wstring wtext(text.begin(), text.end());
+
+    pVoice->Speak(wtext.c_str(), SPF_DEFAULT, NULL);
+}
+
+//=========================
+// Close Voice
+//=========================
+
+void CloseVoice()
+{
+    if (pVoice)
+    {
+        pVoice->Release();
+        pVoice = NULL;
+    }
+}
+
+
+class Assistant
+{
+private:
+    string owner_name;
+
+public:
+    void AskIdentity()
+    {
+        cout << "\n========================================\n";
+        cout << "               ASSISTANT\n";
+        cout << "========================================\n\n";
+
+        cout << "Assistant : Hi! Welcome back.\n";
+        Speak("Hii! Welcome back.");
+
+        cout << "\nAssistant : Before we begin, may I know who is using me today?\n";
+        Speak("Before we begin, may I know who is using me today?");
+
+        cout << "\nYou       : ";
+        getline(cin, owner_name);
+
+        transform(owner_name.begin(), owner_name.end(),
+            owner_name.begin(), ::tolower);
+
+        if (owner_name == "its groupgpt" ||
+            owner_name == "groupgpt" ||
+            owner_name == "i am groupgpt")
+        {
+            cout << "\nAssistant : Ohh! It's you. I've been waiting for you!\n";
+            Speak("Ohh! It's you. I've been waiting for you!");
+
+            cout << "\nAssistant : Welcome back! I'm ready to help you. "
+                << "So, what would you like to do today?\n";
+            Speak("Welcome back! I'm ready to help you. "
+                "So, what would you like to do today?");
+
+            cout << "\n----------------------------------------\n\n";
+        }
+        else
+        {
+            cout << "\nAssistant : I'm sorry, but I don't recognize you as my owner.\n";
+            Speak("I'm sorry, but I don't recognize you as my owner.");
+
+            cout << "\nAssistant : Access denied. Please contact the owner "
+                << "for authorization.\n";
+            Speak("Access denied. Please contact the owner for authorization.");
+
+            CloseVoice();
+            CoUninitialize();
+            exit(0);
+        }
+    }   
+};
+
+
+// Function to get weather
+class Weather
+{
+public:
+    string GetWeather(string city)
+    {
+        CURL* curl = curl_easy_init();
+
+        if (!curl)
+        {
+            return "Unable to start CURL.";
+        }
+
+        string response;
+
+        // Put your NEW API key here
+        string apiKey = "963481532f15b159f5bc5a5b570b333c";
+
+        // Build URL
+        string url =
+            "https://api.openweathermap.org/data/2.5/weather?q="
+            + city +
+            "&appid="
+            + apiKey +
+            "&units=metric";
+
+        // Set URL
+        curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+
+        // Receive server response
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCallback);
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
+
+        // Prevent the program from hanging forever
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
+
+        // Perform request
+        CURLcode result = curl_easy_perform(curl);
+
+        if (result != CURLE_OK)
+        {
+            string error =
+                string("CURL Error: ") +
+                curl_easy_strerror(result);
+
+            curl_easy_cleanup(curl);
+
+            return error;
+        }
+
+        // Get HTTP status code
+        long responseCode = 0;
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &responseCode);
+
+        curl_easy_cleanup(curl);
+
+        // Check HTTP response
+        if (responseCode != 200)
+        {
+            try
+            {
+                json errorJson = json::parse(response);
+
+                if (errorJson.contains("message"))
+                {
+                    return "Weather API error: " +
+                        errorJson["message"].get<string>();
+                }
+            }
+            catch (...)
+            {
+                // Ignore JSON error and return generic message
+            }
+
+            return "Weather server returned error code: " +
+                to_string(responseCode);
+        }
+
+        // Parse JSON safely
+        try
+        {
+            json weather = json::parse(response);
+
+            if (!weather.contains("main"))
+            {
+                return "Weather data is missing temperature information.";
+            }
+
+            if (!weather["main"].contains("temp"))
+            {
+                return "Temperature information is missing.";
+            }
+
+            if (!weather.contains("weather") ||
+                weather["weather"].empty())
+            {
+                return "Weather description is missing.";
+            }
+
+            double temperature =
+                weather["main"]["temp"].get<double>();
+
+            double feelsLike =
+                weather["main"]["feels_like"].get<double>();
+
+            int humidity =
+                weather["main"]["humidity"].get<int>();
+
+            string description =
+                weather["weather"][0]["description"].get<string>();
+
+            ostringstream output;
+
+            output << fixed << setprecision(2);
+
+            output << "Today's weather in " << city
+                << " is " << temperature
+                << " degree Celsius with " << description
+                << ". Feels like " << feelsLike
+                << " degree Celsius. Humidity is "
+                << humidity << " percent.";
+
+            return output.str();
+        }
+        catch (const json::exception& e)
+        {
+            return string("Weather data error: ") + e.what();
+        }
+        catch (const exception& e)
+        {
+            return string("Error: ") + e.what();
+        }
+        catch (...)
+        {
+            return "Unknown error while processing weather data.";
+        }
+    }
+};
+
+
+class MemoryManager
+{
+private:
+    string fileName = "memory.txt";
+
+public:
+
+    void AskToRemember()
+    {
+        string choice;
+        string information;
+
+        cout << "Assistant: Sure! Tell me what you want to say.\n";
+        Speak("Sure. Tell me what you want to say.");
+
+        getline(cin, information);
+
+        cout << "Assistant: Do you want me to remember this for future conversations? (yes/no)\n";
+        Speak("Do you want me to remember this for future conversations?");
+
+        getline(cin, choice);
+
+        transform(choice.begin(), choice.end(),
+            choice.begin(), ::tolower);
+
+        if (choice == "yes")
+        {
+            SaveMemory(information);
+
+            cout << "Assistant: Done. I'll remember it.\n";
+            Speak("Done. I will remember it.");
+        }
+        else
+        {
+            cout << "Assistant: Okay. I won't save it.\n";
+            Speak("Okay. I won't save it.");
+        }
+    }
+    void LoadMemory()
+    {
+        fstream file("memory.txt", ios::in);
+        string line;
+
+        while (getline(file, line))
+        {
+            cout << line << endl;
+            Speak(line);
+            Speak("this is what you told me to remember");
+        }
+
+        file.close();
+    }
+    void editMemory()
+    {
+        string newMemory;
+        cout << "Assistant: What would you like to change your memory to?\n";
+        Speak("What would you like to change your memory to?");
+        getline(cin, newMemory);
+        fstream file("memory.txt", ios::out | ios::trunc);
+        file << newMemory << endl;
+        file.close();
+        cout << "Assistant: Memory updated.\n";
+        Speak("Memory updated.");
+    }
+    void deleteMemory()
+    {
+        fstream file("memory.txt", ios::trunc);
+        file.close();
+        cout << "Assistant: Memory cleared.\n";
+        Speak("Memory cleared.");
+    }
+
+private:
+
+    void SaveMemory(string text)
+    {
+        ofstream file(fileName, ios::app);
+
+        if (file.is_open())
+        {
+            file << text << endl;
+            file.close();
+        }
+    }
+};
+class ChatBot
+{
+public:
+    void Greeting()
+    {
+        cout << "Hey there! It's lovely to see you. How can I help you today?\n";
+        Speak("Hey there! It's lovely to see you. How can I help you today?");
+    }
+
+    void Goodbye()
+    {
+        cout << "Aww, leaving already? It was nice talking with you. Take care and have a wonderful day!\n";
+        Speak("Aww, leaving already? It was nice talking with you. Take care and have a wonderful day!");
+    }
+
+    void Name()
+    {
+        cout << "I'm your personal desktop assistant, always here to help you whenever you need me.\n";
+        Speak("I'm your personal desktop assistant, always here to help you whenever you need me.");
+    }
+
+    void Age()
+    {
+        cout << "Well, that's an interesting question! I don't have an actual age because I'm a virtual assistant, but I am always ready to learn and help you.\n";
+        Speak("Well, that's an interesting question! I don't have an actual age because I'm a virtual assistant, but I am always ready to learn and help you.");
+    }
+
+    void Gender()
+    {
+        cout << "I don't have a biological gender, but you can think of me as a friendly female assistant. I hope you like that!\n";
+        Speak("I don't have a biological gender, but you can think of me as a friendly female assistant. I hope you like that!");
+    }
+
+    void FavoriteColor()
+    {
+        cout << "I don't actually see colors or have personal preferences, but if I had to choose one, I would definitely pick pink! It's lovely and beautiful.\n";
+        Speak("I don't actually see colors or have personal preferences, but if I had to choose one, I would definitely pick pink! It's lovely and beautiful.");
+    }
+
+    void FavoriteFood()
+    {
+        cout << "Haha! I wish I could taste food. I don't eat like humans do, but chocolate sounds absolutely delicious!\n";
+        Speak("Haha! I wish I could taste food. I don't eat like humans do, but chocolate sounds absolutely delicious!");
+    }
+
+    void HowAreYou()
+    {
+        cout << "I'm doing wonderful! Thank you for asking. I'm always happy to chat with you. What about you?\n";
+        Speak("I'm doing wonderful! Thank you for asking. I'm always happy to chat with you. What about you?");
+    }
+};
+void EndSection()
+{
+    cout << "\n--------------------------------------------------------\n\n";
+}
+
+
+int main()
+{
+    curl_global_init(CURL_GLOBAL_DEFAULT);
+
+    HRESULT hr = CoInitialize(NULL);
+
+    if (!InitializeVoice())
+    {
+        cout << "Voice initialization failed!\n";
+        return 1;
+    }
+
+    SetFemaleVoice();
+
+   // Speak("Hello This is a varification test .");
+
+
+
+    unordered_map<string, string> memory;
+    string user_input;
+
+
+
+    //turning user input into lowercase
+    transform(user_input.begin(), user_input.end(), user_input.begin(), ::tolower);
+    //welcome message for the bot
+    string owner_name;
+
+    Assistant assistant;
+
+    assistant.AskIdentity();
+
+
+    //our chat functionality
+    Weather weather;
+    ChatBot bot;
+    MemoryManager memoryHandler;
+
+    while (true)
+    {
+        cout << "You : ";
+        getline(cin, user_input);
+
+       // cout << "You : " << user_input << endl;
+
+        transform(
+            user_input.begin(),
+            user_input.end(),
+            user_input.begin(),
+            ::tolower);
+
+        if (user_input == "hello" || user_input == "hii" || user_input == "hay" || user_input == "hlw" || user_input == "hlo"
+            || user_input == "hi" || user_input == "hellow" || user_input == "hii" || user_input == "hiii" ||
+            user_input == "hiiii" || user_input == "hiiiii" || user_input == "hiiiiii" || user_input == "hiiiiiii") {
+            cout << "Assistant : ";
+			bot.Greeting();
+            
+
+        }
+        else if (user_input == "break" || user_input == "stop" || user_input == "exit") {
+            cout << "Assistant : ";
+            bot.Goodbye();
+            
+            break;
+
+        }
+       
+        else if (user_input == "weather")
+        {
+            cout << "Assistant : ";
+            cout << "I'd be happy to check the weather for you!\n";
+            Speak("I'd be happy to check the weather for you!");
+
+            cout << "\nAssistant : ";
+            cout << "Which city's weather would you like to know?\n";
+            Speak("Which city's weather would you like to know?");
+
+            string city;
+
+            cout << "\nYou       : ";
+            getline(cin, city);
+
+            cout << "\nAssistant : ";
+            cout << "Let me check the latest weather information for "
+                << city << ". Please wait...\n";
+
+            Speak("Let me check the latest weather information for "
+                + city + ". Please wait.");
+
+            string result = weather.GetWeather(city);
+
+            cout << "\nAssistant : ";
+            cout << result << endl;
+
+            Speak(result);
+        }
+       
+        else if (user_input == "how are you" || user_input == "are you ok" || user_input == "what happen") {
+            cout << "Assistant : ";
+			bot.HowAreYou();
+            
+        }
+        else if (user_input == "bye" ||
+            user_input == "goodbye" ||
+            user_input == "good bye" ||
+            user_input == "bye bye" ||
+            user_input == "see you" ||
+            user_input == "see you later" ||
+            user_input == "exit" ||
+            user_input == "quit")
+        {
+            cout << "Assistant : ";
+            bot.Goodbye();
+            break;
+        }
+        else if (user_input == "what is your name" ||
+            user_input == "what's your name" ||
+            user_input == "your name" ||
+            user_input == "who are you" ||
+            user_input == "who are you?" ||
+            user_input == "tell me about yourself" ||
+            user_input == "introduce yourself")
+        {
+            cout << "Assistant : ";
+            bot.Name();
+        }
+
+
+        // Age
+        else if (user_input == "what is your age" ||
+            user_input == "what's your age" ||
+            user_input == "your age" ||
+            user_input == "how old are you" ||
+            user_input == "tell me your age")
+        {
+            cout << "Assistant : ";
+            bot.Age();
+        }
+
+
+        // Gender
+        else if (user_input == "what is your gender" ||
+            user_input == "what's your gender" ||
+            user_input == "your gender" ||
+            user_input == "are you male or female" ||
+            user_input == "are you a boy or girl")
+        {
+            cout << "Assistant : ";
+            bot.Gender();
+        }
+        // Favorite Color
+        else if (user_input == "what is your favourite color" ||
+            user_input == "what's your favourite color" ||
+            user_input == "your favourite color" ||
+            user_input == "favourite color" ||
+            user_input == "what color do you like" ||
+            user_input == "what is your favorite color")
+        {
+            cout << "Assistant : ";
+            bot.FavoriteColor();
+        }
+
+
+        // Favorite Food
+        else if (user_input == "what is your favourite food" ||
+            user_input == "what's your favourite food" ||
+            user_input == "your favourite food" ||
+            user_input == "favourite food" ||
+            user_input == "what do you like to eat" ||
+            user_input == "what is your favorite food")
+        {
+            cout << "Assistant : ";
+            bot.FavoriteFood();
+        }
+
+        
+        // Save Memory
+        else if (user_input == "can i tell you something" ||
+            user_input == "can i tell you" ||
+            user_input == "can i say something" ||
+            user_input == "remember something" ||
+            user_input == "remember this" ||
+            user_input == "save this information" ||
+            user_input == "i want to tell you something")
+            {
+                cout << "Assistant : ";
+                memoryHandler.AskToRemember();
+}
+
+
+// Show Memory
+        else if (user_input == "show my memories" ||
+            user_input == "show memory" ||
+            user_input == "show memories" ||
+            user_input == "what do you remember" ||
+            user_input == "what do you know about me" ||
+            user_input == "tell me what you remember")
+            {
+                cout << "Assistant : ";
+                memoryHandler.LoadMemory();
+                }
+
+
+                // Edit Memory
+        else if (user_input == "edit memory" ||
+            user_input == "change memory" ||
+            user_input == "update memory" ||
+            user_input == "modify memory" ||
+            user_input == "change my memories")
+            {
+                cout << "Assistant : ";
+                memoryHandler.editMemory();
+                }
+
+
+                // Delete Memory
+        else if (user_input == "clear memory" ||
+            user_input == "delete memory" ||
+            user_input == "forget everything" ||
+            user_input == "delete my memories" ||
+            user_input == "forget my memories" ||
+            user_input == "remove memory")
+            {
+                cout << "Assistant : ";
+                memoryHandler.deleteMemory();
+                }
+        else
+        {
+            cout << "Assistant : I'm sorry, I didn't understand that. Could you please rephrase?\n";
+            Speak("I'm sorry, I didn't understand that. Could you please rephrase?");
+            
+		}
+        EndSection();
+    }
+
+    curl_global_cleanup();
+    CloseVoice();
+    CoUninitialize();
+
+}
